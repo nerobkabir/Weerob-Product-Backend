@@ -13,15 +13,12 @@ export const getAllProducts = async (req, res) => {
       limit = 8,
     } = req.query;
 
-    // Build query object dynamically
     const query = {};
 
-    // Search by product name (case-insensitive)
     if (search) {
       query.name = { $regex: search, $options: 'i' };
     }
 
-    // Filter by price range
     if (minPrice || maxPrice) {
       query.price = {};
       if (minPrice) query.price.$gte = Number(minPrice);
@@ -29,10 +26,9 @@ export const getAllProducts = async (req, res) => {
     }
 
     const pageNumber = Math.max(1, parseInt(page));
-    const limitNumber = Math.min(50, parseInt(limit)); // cap at 50 per page
+    const limitNumber = Math.min(50, parseInt(limit));
     const skip = (pageNumber - 1) * limitNumber;
 
-    // Run query and count in parallel for performance
     const [products, totalCount] = await Promise.all([
       Product.find(query)
         .populate('createdBy', 'name email')
@@ -86,14 +82,12 @@ export const getProductById = async (req, res) => {
       data: product,
     });
   } catch (error) {
-    // Handle invalid MongoDB ObjectId
     if (error.name === 'CastError') {
       return res.status(400).json({
         success: false,
         message: 'Invalid product ID format',
       });
     }
-
     res.status(500).json({
       success: false,
       message: 'Failed to fetch product',
@@ -105,7 +99,6 @@ export const getProductById = async (req, res) => {
 // ─── POST /api/products ───────────────────────────────────────────────────────
 // Private | Create a new product
 export const createProduct = async (req, res) => {
-  // Check validation errors from express-validator
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
     return res.status(400).json({
@@ -118,12 +111,20 @@ export const createProduct = async (req, res) => {
   try {
     const { name, price, description, imageUrl } = req.body;
 
+    // ── imageUrl validation: must start with http if provided ──
+    if (imageUrl && typeof imageUrl === 'string' && !imageUrl.startsWith('http')) {
+      return res.status(400).json({
+        success: false,
+        message: 'Image URL must start with http or https',
+      });
+    }
+
     const product = await Product.create({
       name,
       price,
       description,
-      imageUrl,
-      createdBy: req.user._id, // comes from auth middleware
+      imageUrl: imageUrl || undefined,
+      createdBy: req.user._id,
     });
 
     res.status(201).json({
@@ -143,7 +144,6 @@ export const createProduct = async (req, res) => {
 // ─── PUT /api/products/:id ────────────────────────────────────────────────────
 // Private | Update product (only owner can update)
 export const updateProduct = async (req, res) => {
-  // Check validation errors
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
     return res.status(400).json({
@@ -163,7 +163,6 @@ export const updateProduct = async (req, res) => {
       });
     }
 
-    // Check if the logged-in user is the owner
     if (product.createdBy.toString() !== req.user._id.toString()) {
       return res.status(403).json({
         success: false,
@@ -173,7 +172,14 @@ export const updateProduct = async (req, res) => {
 
     const { name, price, description, imageUrl } = req.body;
 
-    // Update only provided fields
+    // ── imageUrl validation: must start with http if provided ──
+    if (imageUrl && typeof imageUrl === 'string' && !imageUrl.startsWith('http')) {
+      return res.status(400).json({
+        success: false,
+        message: 'Image URL must start with http or https',
+      });
+    }
+
     if (name !== undefined) product.name = name;
     if (price !== undefined) product.price = price;
     if (description !== undefined) product.description = description;
@@ -193,7 +199,6 @@ export const updateProduct = async (req, res) => {
         message: 'Invalid product ID format',
       });
     }
-
     res.status(500).json({
       success: false,
       message: 'Failed to update product',
@@ -215,7 +220,6 @@ export const deleteProduct = async (req, res) => {
       });
     }
 
-    // Check if the logged-in user is the owner
     if (product.createdBy.toString() !== req.user._id.toString()) {
       return res.status(403).json({
         success: false,
@@ -237,7 +241,6 @@ export const deleteProduct = async (req, res) => {
         message: 'Invalid product ID format',
       });
     }
-
     res.status(500).json({
       success: false,
       message: 'Failed to delete product',
